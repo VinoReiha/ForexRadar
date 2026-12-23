@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ForexRadar 24 jam</title>
+<style>
+body{margin:0;padding:12px;background:#0f131a;color:#e6e9ef;font:14px system-ui,sans-serif}h1{font-size:18px;margin:0 0 4px}.m{color:#8d97a8;font-size:12px}
+.card{background:#171d27;border:1px solid #2a3342;border-radius:10px;padding:12px;margin-top:12px;min-width:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}.stat{background:#0f131a;border-radius:8px;padding:8px}.stat small{display:block;color:#8d97a8}.stat b{font-size:17px}
+.g{color:#2fbf71}.r{color:#ef5b5b}canvas{width:100%;height:320px;display:block}.scroll{overflow:auto;max-height:340px}table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}td,th{padding:5px 8px;border-bottom:1px solid #2a3342;text-align:left}th{color:#8d97a8}
+</style></head><body>
+<h1>ForexRadar · 2MAAOS</h1><div id="status" class="m">Memuat...</div>
+<div class="card"><div class="stats" id="stats"></div></div>
+<div class="card"><canvas id="cv"></canvas><div class="m" id="info"></div></div>
+<div class="card"><b>Posisi terbuka</b><div class="scroll" id="pos"></div></div>
+<div class="card"><b>Riwayat paper trade</b><div class="scroll" id="hist"></div></div>
+<div class="card"><b>Catatan bot</b><div class="scroll" id="log"></div></div>
+<script>
+const $=id=>document.getElementById(id),f=(v,d=2)=>v.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const w=t=>new Date(t).toLocaleString("id-ID",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+const table=(el,h,rows)=>el.innerHTML=rows.length?`<table><tr>${h.map(x=>`<th>${x}</th>`).join("")}</tr>${rows.map(r=>`<tr>${r.map(v=>`<td>${v}</td>`).join("")}</tr>`).join("")}</table>`:'<p class="m">Belum ada</p>';
+const col=v=>`<span class="${v>=0?"g":"r"}">${f(v)}</span>`;
+let S;
+async function load(){
+ try{const r=await fetch("state.json?"+Date.now(),{cache:"no-store"});if(!r.ok)throw 0;S=await r.json();render()}catch(e){$("status").textContent="Belum ada data. Jalankan workflow dulu."}}
+function render(){const a=S.acc,c=S.config,d=c.sym==="XAU/USD"?2:c.sym==="USD/JPY"?3:5,t=a.trades,win=t.filter(x=>x.net>0),gp=win.reduce((s,x)=>s+x.net,0),gl=-t.filter(x=>x.net<0).reduce((s,x)=>s+x.net,0);
+ const age=(Date.now()-S.updated)/60000;
+ $("status").innerHTML=`${c.sym} ${c.tf} · harga ${f(S.price,d)} · diperbarui ${w(S.updated)}${a.halted?' · <span class="r">bot berhenti: batas drawdown</span>':""}${!S.marketOpen?" · pasar tutup / data lama":""}${age>60?' · <span class="r">bot tidak berjalan lebih dari 1 jam (wajar saat akhir pekan)</span>':""}`;
+ $("stats").innerHTML=[["Saldo","$"+f(a.balance)],["Equity","$"+f(a.balance+S.floating)],["P/L tertutup",col(a.balance-a.start)],["Transaksi",t.length],["Win rate",t.length?f(win.length/t.length*100,1)+"%":"-"],["Profit factor",gl?f(gp/gl):"-"],["Max drawdown",f(a.maxDD,1)+"%"]].map(([l,v])=>`<div class="stat"><small>${l}</small><b>${v}</b></div>`).join("");
+ const p=a.pos;table($("pos"),["Arah","Lot","Entry","SL","TP","Floating","Dibuka"],p?[[p.side>0?"BUY":"SELL",p.lots,f(p.entry,d),f(p.sl,d),p.tp==null?"-":f(p.tp,d),col(S.floating),w(p.time)]]:[]);
+ table($("hist"),["Tutup","Arah","Lot","Entry","Exit","Alasan","P/L","Saldo"],t.slice().reverse().map(x=>[w(x.close),x.side>0?"BUY":"SELL",x.lots,f(x.entry,d),f(x.exit,d),x.reason,col(x.net),f(x.balance)]));
+ table($("log"),["Waktu","Catatan"],S.log.map(x=>[w(x.t),x.text]));
+ draw(d)}
+function draw(d){const cv=$("cv"),r=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*r;cv.height=H*r;const g=cv.getContext("2d");g.scale(r,r);
+ const v=S.chart.slice(-Math.floor(W/5)),lo=Math.min(...v.map(x=>x.l)),hi=Math.max(...v.map(x=>x.h)),step=(W-60)/v.length,X=i=>i*step+step/2,Y=p=>H-8-(p-lo)/(hi-lo||1)*(H-16);
+ v.forEach((x,i)=>{g.strokeStyle=g.fillStyle=x.c>=x.o?"#2fbf71":"#ef5b5b";g.beginPath();g.moveTo(X(i),Y(x.h));g.lineTo(X(i),Y(x.l));g.stroke();g.fillRect(X(i)-step*.3,Y(Math.max(x.o,x.c)),step*.6,Math.max(1,Math.abs(Y(x.o)-Y(x.c))))});
+ for(const[key,color]of[["f","#4c8dff"],["s","#f0b429"]]){g.strokeStyle=color;g.beginPath();v.forEach((x,i)=>{if(x[key]!=null)i?g.lineTo(X(i),Y(x[key])):g.moveTo(X(i),Y(x[key]))});g.stroke()}
+ g.font="11px sans-serif";g.fillStyle="#8d97a8";for(let i=0;i<=4;i++){const p=lo+(hi-lo)*i/4;g.fillText(f(p,d),W-56,Math.min(H-2,Math.max(10,Y(p))))}
+ const p=S.acc.pos;if(p)for(const[price,color]of[[p.entry,"#e6e9ef"],[p.sl,"#ef5b5b"],[p.tp,"#2fbf71"]]){if(price==null)continue;g.strokeStyle=color;g.setLineDash([4,4]);g.beginPath();g.moveTo(0,Y(price));g.lineTo(W-60,Y(price));g.stroke();g.setLineDash([])}
+ $("info").textContent="Biru SMA cepat, kuning SMA lambat. Garis putus: entry (putih), SL (merah), TP (hijau)."}
+load();setInterval(load,60000);addEventListener("resize",()=>S&&render());
+</script></body></html>
