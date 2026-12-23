@@ -1,0 +1,32 @@
+name: ForexRadar bot
+on:
+  schedule:
+    - cron: "1,16,31,46 * * * 1-5"
+    - cron: "1,16,31,46 22-23 * * 0"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: forexradar
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node bot.js
+        env:
+          TD_API_KEY: ${{ secrets.TD_API_KEY }}
+      - name: Simpan hasil
+        run: |
+          git config user.name "forexradar-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state.json
+          git diff --cached --quiet && exit 0
+          git commit -m "update state"
+          git pull --rebase
+          git push
