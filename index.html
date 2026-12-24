@@ -5,10 +5,13 @@ body{margin:0;padding:12px;background:#0f131a;color:#e6e9ef;font:14px system-ui,
 .card{background:#171d27;border:1px solid #2a3342;border-radius:10px;padding:12px;margin-top:12px;min-width:0}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}.stat{background:#0f131a;border-radius:8px;padding:8px}.stat small{display:block;color:#8d97a8}.stat b{font-size:17px}
 .g{color:#2fbf71}.r{color:#ef5b5b}canvas{width:100%;height:320px;display:block}.scroll{overflow:auto;max-height:340px}table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}td,th{padding:5px 8px;border-bottom:1px solid #2a3342;text-align:left}th{color:#8d97a8}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-top:8px}label{font-size:12px;color:#8d97a8;display:block}input,select{width:100%;box-sizing:border-box;padding:6px 8px;background:#0f131a;color:#e6e9ef;border:1px solid #2a3342;border-radius:6px}button{margin-top:10px;padding:8px 12px;border:0;border-radius:6px;background:#4c8dff;color:#fff;font-weight:600;cursor:pointer}summary{cursor:pointer;font-weight:700}
 </style></head><body>
 <h1>ForexRadar · 2MAAOS</h1><div id="status" class="m">Memuat...</div>
 <div class="card"><div class="stats" id="stats"></div></div>
 <div class="card"><canvas id="cv"></canvas><div class="m" id="info"></div></div>
+<details class="card" id="set"><summary>Pengaturan strategi</summary><div class="form" id="form"></div>
+<button id="save">Salin &amp; buka config.json</button><div class="m" id="savemsg">Di GitHub: pilih semua isi file (Ctrl+A), tempel (Ctrl+V), lalu Commit changes. Berlaku pada run berikutnya.</div></details>
 <div class="card"><b>Posisi terbuka</b><div class="scroll" id="pos"></div></div>
 <div class="card"><b>Riwayat paper trade</b><div class="scroll" id="hist"></div></div>
 <div class="card"><b>Catatan bot</b><div class="scroll" id="log"></div></div>
@@ -35,5 +38,17 @@ function draw(d){const cv=$("cv"),r=devicePixelRatio||1,W=cv.clientWidth,H=cv.cl
  g.font="11px sans-serif";g.fillStyle="#8d97a8";for(let i=0;i<=4;i++){const p=lo+(hi-lo)*i/4;g.fillText(f(p,d),W-56,Math.min(H-2,Math.max(10,Y(p))))}
  const p=S.acc.pos;if(p)for(const[price,color]of[[p.entry,"#e6e9ef"],[p.sl,"#ef5b5b"],[p.tp,"#2fbf71"]]){if(price==null)continue;g.strokeStyle=color;g.setLineDash([4,4]);g.beginPath();g.moveTo(0,Y(price));g.lineTo(W-60,Y(price));g.stroke();g.setLineDash([])}
  $("info").textContent="Biru SMA cepat, kuning SMA lambat. Garis putus: entry (putih), SL (merah), TP (hijau)."}
+
+const EDIT="https://github.com/VinoReiha/ForexRadar/edit/main/config.json";
+const FIELDS=[["sym","Instrumen",["XAU/USD","EUR/USD","GBP/USD","AUD/USD","USD/CAD","USD/JPY"]],["tf","Timeframe",["5m","15m","1h","4h"]],["capital","Modal awal (USD, berlaku setelah reset)"],["lev","Leverage (1:x)"],["sizing","Cara hitung lot",[["risk","Risiko % dari saldo"],["lot","Lot tetap"]]],["risk","Risiko per transaksi (%)"],["lot","Lot tetap"],["spread","Spread (points)"],["comm","Komisi per lot (USD)"],["slMode","Stop loss",[["swing","Swing high/low"],["fix","Jarak tetap"]]],["look","Swing: jumlah candle"],["dev","Swing: jarak tambahan (points)"],["slPts","SL tetap (points)"],["tpMode","Take profit",[["rr","Kelipatan SL"],["fix","Jarak tetap"],["off","Tanpa TP"]]],["rr","TP = x kali SL"],["tpPts","TP tetap (points)"],["trail","Trailing, % jarak SL (0 = mati)"],["fast","SMA cepat"],["slow","SMA lambat"],["aos","Andean periode"],["sig","Andean signal"],["gap","Jeda antar posisi (candle)"],["ddMax","Stop jika drawdown (%)"]];
+async function loadForm(){const c=await(await fetch("config.json?"+Date.now(),{cache:"no-store"})).json();
+ $("form").innerHTML=FIELDS.map(([k,l,o])=>`<label>${l}${o?`<select id="c_${k}">${o.map(x=>{const[v,t]=Array.isArray(x)?x:[x,x];return`<option value="${v}">${t}</option>`}).join("")}</select>`:`<input id="c_${k}" type="number" step="any">`}</label>`).join("");
+ FIELDS.forEach(([k])=>$("c_"+k).value=c[k])}
+$("save").onclick=async()=>{const c={};for(const[k,,o]of FIELDS){const v=$("c_"+k).value;if(v===""){alert("Ada kolom yang kosong: "+k);return}c[k]=o?v:Number(v)}
+ if(!(c.fast<c.slow&&c.capital>0&&c.lev>=1)){alert("Cek modal, leverage, dan SMA (cepat harus lebih kecil dari lambat)");return}
+ if(S&&S.acc.pos&&(c.sym!==S.config.sym||c.tf!==S.config.tf)){alert("Masih ada posisi terbuka. Jangan ganti instrumen atau timeframe dulu.");return}
+ const text=JSON.stringify(c,null,2)+"\n";try{await navigator.clipboard.writeText(text)}catch(e){prompt("Salin teks ini:",JSON.stringify(c))}
+ $("savemsg").textContent="Tersalin. Tempel menggantikan seluruh isi config.json, lalu Commit changes.";window.open(EDIT,"_blank")};
+loadForm();
 load();setInterval(load,60000);addEventListener("resize",()=>S&&render());
 </script></body></html>
