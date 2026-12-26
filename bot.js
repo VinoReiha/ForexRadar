@@ -10,6 +10,20 @@ const META = {
   "USD/CAD": { point: .00001, contract: 1e5, inv: true }, "USD/JPY": { point: .001, contract: 1e5, inv: true },
 };
 
+// Jam pasar (waktu New York, otomatis mengikuti DST). Data di luar jam ini dibuang.
+const NY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "numeric", day: "numeric", hour: "numeric", hourCycle: "h23" });
+function pasarBuka(t, sym) {
+  const p = Object.fromEntries(NY.formatToParts(t).map(x => [x.type, x.value]));
+  const h = +p.hour, tgl = `${p.month}/${p.day}`, emas = sym === "XAU/USD";
+  if (tgl === "12/25" || tgl === "1/1") return false;                  // libur penuh
+  if ((tgl === "12/24" || tgl === "12/31") && h >= 14) return false;   // tutup lebih awal (perkiraan)
+  if (p.weekday === "Sat") return false;
+  if (p.weekday === "Fri" && h >= 17) return false;
+  if (p.weekday === "Sun" && h < (emas ? 18 : 17)) return false;
+  if (emas && h === 17) return false;                                  // jeda harian emas
+  return true;
+}
+
 async function candles(sym, tf, n) {
   const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(sym)}&interval=${IV[tf]}&outputsize=${n}&timezone=UTC&apikey=${KEY}`;
   const j = await (await fetch(url)).json();
@@ -32,8 +46,9 @@ async function main() {
   const acc = st.acc, now = Date.now();
   const note = text => { st.log.unshift({ t: now, text }); st.log = st.log.slice(0, 50); };
 
-  const k = await candles(cfg.sym, cfg.tf, 600);
-  const m = await candles(cfg.sym, "1m", 5000);
+  const k = (await candles(cfg.sym, cfg.tf, 2000)).filter(x => pasarBuka(x.t, cfg.sym));
+  const m = (await candles(cfg.sym, "1m", 5000)).filter(x => pasarBuka(x.t, cfg.sym));
+  if (k.length < c.slow + 2 || !m.length) throw Error("Data jam pasar belum cukup");
 
   // 1) Keluar posisi: telusuri candle 1 menit yang sudah tertutup sejak run terakhir
   const closedMin = m.filter(x => x.t + 60000 <= now);
@@ -50,7 +65,7 @@ async function main() {
   let i = k.length - 1;
   while (i >= 0 && k[i].t + c.sec * 1000 > now) i--;
   const price = m[m.length - 1].c;
-  const fresh = i >= 0 && now - (k[i].t + c.sec * 1000) < c.sec * 1000 && now - m[m.length - 1].t < 5 * 60000;
+  const fresh = pasarBuka(now, cfg.sym) && i >= 0 && now - (k[i].t + c.sec * 1000) < c.sec * 1000 && now - m[m.length - 1].t < 5 * 60000;
   if (i >= 0 && k[i].t > st.lastSignalBar) {
     if (fresh && E.canEnter(acc, now, c)) {
       const s = E.signal(ind, i, price, c);
