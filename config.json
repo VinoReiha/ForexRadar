@@ -1,11 +1,11 @@
 {
   "sym": "XAU/USD",
-  "tf": "15m",
+  "tf": "5m",
   "capital": 10000,
   "lev": 100,
   "sizing": "risk",
   "risk": 1,
-  "lot": 0.01,
+  "lot": 0.001,
   "spread": 25,
   "comm": 0,
   "slMode": "swing",
